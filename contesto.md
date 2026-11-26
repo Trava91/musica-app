@@ -44,7 +44,8 @@ Motori di riproduzione (`js/nucleo/motori.js`), in ordine di priorità per ogni 
 - `strumenti/prepara.py` procura l'audio in `05-hobby/musica/audio/`
   (fuori dai repo): da YouTube l'Opus, da SoundCloud AAC/mp3, i brani
   solo-Spotify cercati su YouTube Music e abbinati per artista, titolo e durata.
-  Poi li copia sul telefono (adb, `Download/Jukebox`) e l'app li importa.
+  Poi li copia sul telefono (adb, `Music/Jukebox`): dalla versione 20 il Jukebox li suona
+  da quella cartella, senza importarli (`js/dati/file-audio.js`).
 - **Archivio** (scelta di Nicolò, 05/10/2026): tutti i brani "scelti"
   (8.392, circa 40 GB) a giri da 30 minuti lanciati a mano. **Si gestisce con la
   skill `/archivio-musica`** ("scarica un'altra tranche"), che rispetta il
@@ -116,6 +117,19 @@ piano (aggancio a `aggiorna.py`), e solo a revisione chiusa.
   contengono la scritta visibile; la barra delle sezioni sta prima delle sezioni nella pagina, così
   Tab segue il layout sul PC. **Lighthouse accessibilità 100 e best practice 100** (telefono e PC);
   axe-core 0 violazioni su 28 schermate e finestre. README riscritto.
+- **Versione 19 (19/11/2026):** barra delle sezioni sempre visibile. Su Chrome 157 Android
+  `100dvh` vale 760 px con 704 visibili (conta i tasti di Android): niente `100dvh` per l'app,
+  che è `position: fixed; inset: 0`. La WebAPK sul telefono è ferma al 02/10 (icona vecchia blu
+  notte): l'icona nuova arriva quando Chrome la aggiorna.
+- **Versione 20 (26/11/2026): musica da una cartella del telefono.** Sull'Oppo il Jukebox aveva
+  0 file importati (l'import in Cache Storage non era mai riuscito, e Chrome dava al sito solo
+  ~11 GB): per questo apriva sempre Spotify o YouTube. Ora i file stanno in `Music/Jukebox`
+  (6.303 brani, 26,8 GB sul Motorola g57) e l'app li legge con `showDirectoryPicker`: cartella
+  scelta una volta in Altro, riferimento in IndexedDB `jukebox-cartella`, elenco in
+  `jukebox.cartella.indice`. A ogni apertura il permesso torna «da chiedere»: al primo ▶ Chrome
+  chiede «Consenti», poi la cartella si rilegge da sola. Tolti import, «Togli tutta la musica» e
+  «Libera spazio» (lo spazio lo gestisce il PC). **Solo Jukebox a vista**: tasto in Cerca e spia
+  premibile in Suona (scelta di Nicolò, tutti e due).
 - **M1 (28/09/2026):** ricerca e filtri, playlist coi filtri e a mano, motori,
   link verso NewPipe/Spotify, coda, 5 schede.
 - **Estetica (01–02/10/2026):** jukebox anni '50 in blu notte con neon, dal

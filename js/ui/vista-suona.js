@@ -25,6 +25,7 @@ import { creaLivelli } from "./hifi/livelli.js";
 import { creaManopola } from "./hifi/manopola.js";
 import { aggiornaMini, collegaMini } from "./mini-lettore.js";
 import { aggiornaEvidenziati, aggiungiLista, mostraLista, statoVuoto } from "./riga-brano.js";
+import { cambiaSoloJukebox } from "./vista-impostazioni.js";
 
 const MODI_RIPETI = { no: ["NO", "no"], tutti: ["TUTTI", "tutta la coda"], uno: ["UNO", "un brano"] };
 const SPENTA = "lo decide l'app esterna"; // perché la manopola è spenta (lo sentono i lettori di schermo)
@@ -38,6 +39,9 @@ let manopolaAccesa = true;
 export function collegaSuona(app) {
   const { sessione } = app;
   const display = creaDisplay($("#rip-display"), { etichetta: "Display del Jukebox" });
+  $('#rip-spie [data-spia="solo"]').addEventListener("click", () =>
+    cambiaSoloJukebox(app, !app.stato.leggi().ctx.soloJukebox),
+  );
   pezzi = {
     giradischi: creaGiradischi($("#rip-giradischi")),
     display,
@@ -268,6 +272,7 @@ function aggiornaLettore(app, s = app.sessione.stato()) {
     accendiSpia($('#rip-spie [data-spia="suona"]'), s.interno && suona);
     accendiSpia($('#rip-spie [data-spia="coda"]'), s.prossimi.length > 0);
     accendiSpia($('#rip-spie [data-spia="solo"]'), Boolean(ctx.soloJukebox));
+    $('#rip-spie [data-spia="solo"]').setAttribute("aria-pressed", String(Boolean(ctx.soloJukebox)));
     accendiSpia($('#rip-spie [data-spia="rete"]'), navigator.onLine === false);
   }
   aggiornaMini(app, s);

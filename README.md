@@ -122,14 +122,14 @@ push e attivare Pages sono azioni esterne: **chiedi sempre conferma a Nicolò pr
 
 ## Cosa non toccare (invarianti)
 
-Sul telefono ci sono già migliaia di file audio importati e il token. Queste «chiavi» devono restare
-**identiche**, altrimenti l'app installata perde tutto e va reimportata (li fa rispettare
+Sul telefono ci sono il token, le preferenze e la cartella della musica scelta. Queste «chiavi» devono restare
+**identiche**, altrimenti l'app installata perde tutto e va riconfigurata (li fa rispettare
 `test/contratti.test.mjs`):
 
 | Cosa | Valore |
 |---|---|
-| Chiavi in `localStorage` | `jukebox.token`, `jukebox.dati.tipo`, `.url`, `.owner`, `.repo`, `.file`, `jukebox.dati.sha`, `jukebox.motori`, `jukebox.usaNewPipe`, `jukebox.soloJukebox`, `jukebox.volume`, `jukebox.file.indice`, `jukebox.playlist.cache`, `jukebox.playlist.sha` |
-| Archivio audio | Cache Storage `jukebox-audio`, chiave `audio/<id>` |
+| Chiavi in `localStorage` | `jukebox.token`, `jukebox.dati.tipo`, `.url`, `.owner`, `.repo`, `.file`, `jukebox.dati.sha`, `jukebox.motori`, `jukebox.usaNewPipe`, `jukebox.soloJukebox`, `jukebox.volume`, `jukebox.cartella.indice`, `jukebox.playlist.cache`, `jukebox.playlist.sha` |
+| Musica sul telefono | cartella `Music/Jukebox`, scelta una volta; il suo riferimento sta in IndexedDB `jukebox-cartella` (negozio `cartella`, chiave `musica`) |
 | Copia del catalogo | Cache Storage `jukebox-dati`, chiave `cache-dati/catalogo.json` |
 | Cache dell'app | nomi `jukebox-vN`; la pulizia cancella **solo** i nomi che iniziano per `jukebox-v` |
 | Formato dei dati | contratto v1 di `catalogo.json` e `playlist.json` (vedi «Contratto dati») |
@@ -205,14 +205,16 @@ Android non dice al Jukebox quando un brano è finito.
    ```
    Procura l'audio in `05-hobby/musica/audio/` (fuori dai repo, riusato
    le volte dopo) e, se il telefono è collegato col debug USB, lo copia in
-   `Download/Jukebox/`. I brani solo-Spotify li cerca su YouTube Music e li
+   `Music/Jukebox/` (con due telefoni collegati: `ANDROID_SERIAL=<seriale>`). I brani solo-Spotify li cerca su YouTube Music e li
    abbina per artista, titolo e durata (`abbinamenti.json`: un abbinamento
    sbagliato si corregge lì, cambiando `videoId`, e cancellando il file in
    `audio/`).
-3. **Nel Jukebox**: Altro → Musica sul telefono → Aggiungi file → apri
-   `Download/Jukebox`, tieni premuto il primo file → Seleziona tutto.
-4. Poi la cartella `Download/Jukebox` si può svuotare
-   (`python strumenti/prepara.py --pulisci`): i file sono già dentro il Jukebox.
+3. **Nel Jukebox**, la prima volta: Altro → Musica sul telefono → Scegli la cartella →
+   `Music/Jukebox` → Usa questa cartella → Consenti. Il Jukebox suona i file da lì, senza
+   copiarli, e rilegge la cartella da solo: a ogni apertura, al primo ▶, Chrome chiede
+   «Consenti» e subito dopo i brani nuovi diventano suonabili (o Altro → Rileggi la cartella).
+4. La vecchia cartella `Download/Jukebox` (fino alla versione 19) si toglie con
+   `python strumenti/prepara.py --pulisci`; la musica in `Music/Jukebox` resta.
 
 Formato: da YouTube l'audio **Opus** (`.webm`, qualità variabile, circa 110-160 kbps:
 scelta di Nicolò del 05/10/2026); da SoundCloud il suo AAC 160 o mp3 128 (lì l'Opus

@@ -167,7 +167,7 @@
                 <div class="hf-spie" id="rip-spie">
                   <span class="hf-spia" data-spia="suona"><span class="hf-led"></span>Riproduzione<span class="hf-sr">: spenta</span></span>
                   <span class="hf-spia" data-spia="coda"><span class="hf-led"></span>Coda<span class="hf-sr">: spenta</span></span>
-                  <span class="hf-spia" data-spia="solo"><span class="hf-led"></span>Solo Jukebox<span class="hf-sr">: spenta</span></span>
+                  <button class="hf-spia hf-spia-tasto" data-spia="solo" type="button" aria-pressed="false"><span class="hf-led"></span>Solo Jukebox<span class="hf-sr">: spenta</span></button>
                   <span class="hf-spia" data-spia="rete"><span class="hf-led hf-arancio"></span>Rete assente<span class="hf-sr">: spenta</span></span>
                 </div>
                 <div class="hf-manopola-blocco">
@@ -216,6 +216,7 @@
               <button id="rapido-ordine" class="hf-tasto" type="button"><span class="hf-led hf-arancio"></span><span id="rapido-ordine-testo">Ordine: auto</span></button>
               <button id="cerca-filtri-btn" class="hf-tasto" type="button"><span class="hf-led hf-arancio"></span>Filtri<span id="cerca-filtri-badge" class="hf-numerino" hidden>0</span></button>
               <button id="rapido-artisti" class="hf-tasto" type="button">Artisti A–Z</button>
+              <button id="rapido-solo" class="hf-tasto" type="button" aria-pressed="false"><span class="hf-led"></span>Solo Jukebox</button>
             </div>
             <p id="stato-motore" class="hf-nota hf-motore"></p>
           </div>
@@ -310,15 +311,14 @@
         <section class="hf-modulo" aria-labelledby="t-imp-file">
           <div class="hf-frontale">
             <div class="hf-targhetta"><h3 class="hf-targhetta-titolo" id="t-imp-file">Musica sul telefono</h3></div>
-            <p id="imp-file-info" class="hf-nota"></p>
-            <p class="hf-nota hf-spazio">I file li prepara il PC nella cartella <b>Download/Jukebox</b> del telefono.
-              Tocca "Aggiungi", apri quella cartella, tieni premuto il primo file e scegli <b>Seleziona tutto</b>.</p>
-            <input id="imp-file-input" type="file" multiple accept="audio/*,.m4a,.mp3,.webm,.opus,.ogg" hidden>
+            <p id="imp-file-info" class="hf-nota" role="status"></p>
+            <p class="hf-nota hf-spazio">I file li copia il PC nella cartella <b>Music/Jukebox</b> del telefono.
+              Scegli quella cartella una volta: il Jukebox suona i brani da lì, senza copiarli. Quando il PC
+              aggiunge brani, la cartella si rilegge da sola all'avvio (o tocca «Rileggi la cartella»).</p>
             <div class="hf-azioni hf-spazio">
-              <button id="imp-file-aggiungi" type="button" class="hf-tasto hf-principale">Aggiungi file dal telefono</button>
-              <button id="imp-file-svuota" type="button" class="hf-tasto hf-pericolo">Togli tutta la musica</button>
+              <button id="imp-cartella-scegli" type="button" class="hf-tasto hf-principale">Scegli la cartella</button>
+              <button id="imp-cartella-rileggi" type="button" class="hf-tasto" hidden>Rileggi la cartella</button>
             </div>
-            <p id="imp-file-avanzamento" class="hf-nota hf-spazio" role="status"></p>
           </div>
         </section>
 

@@ -78,22 +78,29 @@ collegaNavigazione(app);
 collegaTastiera(app);
 
 // --- i dati ------------------------------------------------------------------------
-// Un catalogo nuovo: se degli id sono cambiati, i file sul telefono li seguono.
+// Un catalogo nuovo: se degli id sono cambiati, i file sul telefono li seguono. L'app parte subito
+// con l'elenco dei file salvato; la cartella della musica si rilegge in sottofondo.
 async function applicaCatalogo(catalogo) {
   stato.cambia({ catalogo });
   const idValidi = new Set(catalogo.brani.map((b) => b.id));
-  // Se i file sul telefono non si riescono a riallineare l'app parte lo stesso, con quello che c'è.
-  await file.riallinea(catalogo.rinominati, idValidi).catch((err) => {
-    diagnostica.registra("file", err);
-    return 0;
-  });
-  stato.cambiaCtx({
-    fileIds: await file.verifica().catch((err) => {
-      diagnostica.registra("file", err);
-      return file.ids();
-    }),
-  });
+  file.riallinea(catalogo.rinominati, idValidi);
+  stato.cambiaCtx({ fileIds: file.ids() });
+  rileggiCartella();
 }
+
+// Rilegge la cartella della musica in sottofondo (se il permesso c'è) e aggiorna i brani suonabili.
+function rileggiCartella() {
+  const { catalogo } = stato.leggi();
+  file
+    .leggi({ idValidi: new Set(catalogo.brani.map((b) => b.id)), rinominati: catalogo.rinominati })
+    .then((esito) => {
+      if (esito.letta) stato.cambiaCtx({ fileIds: file.ids() });
+    })
+    .catch((err) => diagnostica.registra("file", err));
+}
+// All'apertura il permesso della cartella è da chiedere: appena l'utente dice «Consenti» al primo ▶,
+// la si rilegge (i brani copiati dal PC nel frattempo diventano suonabili).
+file.quandoConsentito(rileggiCartella);
 
 // L'avvio ha tre stati (vedi mostraAvvio): caricamento, errore (con Riprova) e pronto. Se la rete
 // manca ma c'è una copia dei dati, si parte con quella e lo si dice.

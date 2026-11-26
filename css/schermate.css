@@ -517,6 +517,17 @@ p {
   gap: 12px;
 }
 
+/* Una spia che si può premere (Solo Jukebox): la stessa serigrafia delle altre, con una cornice da tasto. */
+.hf-spia-tasto {
+  min-height: 44px;
+  margin-left: -11px;
+  padding: 0 10px;
+  border: 1px solid var(--hf-serigrafia);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
 .hf-comandi > .hf-manopola-blocco {
   grid-area: volume;
 }

@@ -2,7 +2,7 @@
 
 Giri: 1. avvio -> la lista si vede; 2. si scrive un artista -> compaiono i suoi brani;
 3. si apre un brano -> si vede la scheda; 4. si crea una playlist manuale (con la finestra
-dell'app, non quella del sistema); 5. si importano 2 file audio di prova e si fa partire uno -> il
+dell'app, non quella del sistema); 5. si sceglie una cartella con 2 file audio di prova e se ne fa partire uno -> il
 tasto dice "Pausa". In più: il catalogo ha un brano rotto apposta (senza fonti) e Impostazioni
 deve dire che l'ha ignorato.
 Giri dello stile hi-fi (Fase 9 del restauro): 5b. il disco gira solo mentre si sente la musica e in
@@ -22,6 +22,7 @@ Serve: Playwright per Python, Google Chrome installato, Node (per generare il ca
 Non tocca nulla di vero: server locale su una porta libera, dati inventati, browser pulito.
 """
 
+import base64
 import json
 import math
 import struct
@@ -68,6 +69,30 @@ def scrivi_wav(percorso: Path, secondi: int = 3, frequenza: int = 440, campioni:
         w.setframerate(campioni)
         onde = (int(8000 * math.sin(2 * math.pi * frequenza * i / campioni)) for i in range(campioni * secondi))
         w.writeframes(b"".join(struct.pack("<h", x) for x in onde))
+
+
+# Al posto del selettore di cartelle di Android: una cartella nell'archivio privato del browser (OPFS).
+# Chrome la tratta come una cartella vera (stessi metodi, permesso sempre concesso), quindi l'app la
+# legge col suo codice di sempre. Prima la svuota e ci scrive i file passati dal PC.
+RIEMPI_CARTELLA = """async (file) => {
+  const radice = await navigator.storage.getDirectory();
+  await radice.removeEntry("Jukebox", { recursive: true }).catch(() => {});
+  const cartella = await radice.getDirectoryHandle("Jukebox", { create: true });
+  for (const { nome, b64 } of file) {
+    const w = await (await cartella.getFileHandle(nome, { create: true })).createWritable();
+    await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    await w.close();
+  }
+  window.showDirectoryPicker = async () => cartella;
+}"""
+
+
+def metti_in_cartella(pagina, file: list[Path]) -> None:
+    """Mette i file nella cartella finta e la fa scegliere dalla schermata Altro (che deve essere aperta):
+    poi Altro deve dire quanti brani ci sono."""
+    pagina.evaluate(RIEMPI_CARTELLA, [{"nome": f.name, "b64": base64.b64encode(f.read_bytes()).decode()} for f in file])
+    pagina.click("#imp-cartella-scegli")
+    expect(pagina.locator("#imp-file-info")).to_contain_text(f"{len(file)} brani nella cartella")
 
 
 class Server(ThreadingHTTPServer):
@@ -209,10 +234,7 @@ def giro_file_rovinato(browser, base: str, artista: str, cartella_audio: Path, p
     (cartella_audio / f"{rotto}.mp3").write_bytes(b"questo non e' un file audio, solo testo" * 20)
     scrivi_wav(cartella_audio / f"{buono}.wav")
     pagina.click("[data-tab='impostazioni']")
-    pagina.set_input_files(
-        "#imp-file-input", [str(cartella_audio / f"{rotto}.mp3"), str(cartella_audio / f"{buono}.wav")]
-    )
-    expect(pagina.locator("#imp-file-info")).to_contain_text("2 brani sul telefono")
+    metti_in_cartella(pagina, [cartella_audio / f"{rotto}.mp3", cartella_audio / f"{buono}.wav"])
     pagina.click("[data-tab='cerca']")
     pagina.click(f"#cerca-risultati .hf-vano[data-id='{rotto}'] .hf-vano-azione")
     expect(pagina.locator("#toast")).to_contain_text("Non riesco a suonare")
@@ -419,8 +441,7 @@ def giro_artisti_coda_e_tastiera(browser, base: str, catalogo: dict, cartella_au
     for i in (i1, i2, i3, i4):
         scrivi_wav(cartella_audio / f"{i}.wav", secondi=20)
     pagina.click("[data-tab='impostazioni']")
-    pagina.set_input_files("#imp-file-input", [str(cartella_audio / f"{i}.wav") for i in (i1, i2, i3, i4)])
-    expect(pagina.locator("#imp-file-info")).to_contain_text("4 brani sul telefono")
+    metti_in_cartella(pagina, [cartella_audio / f"{i}.wav" for i in (i1, i2, i3, i4)])
     pagina.click("[data-tab='cerca']")
     pagina.click(f"#cerca-risultati .hf-vano[data-id='{i1}'] .hf-vano-azione")
     expect(pagina.locator("#rip-principale")).to_have_attribute("aria-label", "Pausa")
@@ -676,17 +697,27 @@ def prova(catalogo: dict, cartella_audio: Path) -> list[str]:
             expect(pagina.locator("#playlist-lista")).to_contain_text(NOME_PLAYLIST)
             passo(f"playlist: '{NOME_PLAYLIST}' creata e visibile nella scheda Playlist")
 
-            # 5. Si importano 2 file audio e se ne fa partire uno.
+            # 5. Si sceglie la cartella con 2 file audio e se ne fa partire uno.
             giro = "5. audio e controllo dei dati"
             pagina.click("[data-tab='impostazioni']")
-            pagina.set_input_files("#imp-file-input", [str(f) for f in file_audio])
-            expect(pagina.locator("#imp-file-info")).to_be_visible()
-            expect(pagina.locator("#imp-file-info")).to_contain_text("2 brani sul telefono")
-            passo("audio: importati 2 file, Impostazioni dice '2 brani sul telefono'")
+            metti_in_cartella(pagina, file_audio)
+            passo("audio: scelta la cartella con 2 file, Altro dice '2 brani nella cartella'")
             expect(pagina.locator("#imp-dati-controllo")).to_be_visible()
             expect(pagina.locator("#imp-dati-controllo")).to_contain_text("1 brano ignorato perché incompleto")
             passo("dati: Impostazioni segnala '1 brano ignorato perché incompleto'")
 
+            pagina.click("[data-tab='cerca']")
+            # Solo Jukebox a vista: il tasto di Cerca accende anche l'interruttore di Altro e la spia di Suona.
+            pagina.click("#rapido-solo")
+            expect(pagina.locator("#rapido-solo")).to_have_attribute("aria-pressed", "true")
+            expect(pagina.locator("#imp-solo-jukebox")).to_be_checked()
+            pagina.click("[data-tab='riproduzione']")
+            spia_solo = pagina.locator('#rip-spie [data-spia="solo"]')
+            expect(spia_solo).to_have_attribute("aria-pressed", "true")
+            spia_solo.click()  # la spia di Suona è anche un tasto: lo spegne dappertutto
+            expect(pagina.locator("#imp-solo-jukebox")).not_to_be_checked()
+            expect(pagina.locator("#rapido-solo")).to_have_attribute("aria-pressed", "false")
+            passo("Solo Jukebox: il tasto di Cerca e la spia di Suona lo accendono e spengono, anche in Altro")
             pagina.click("[data-tab='cerca']")
             pagina.click(f"#cerca-risultati .hf-vano[data-id='{brano_aperto['id']}'] .hf-vano-azione")
             pagina.wait_for_selector("#mini-pausa[aria-label='Pausa']:not([hidden])")

@@ -11,8 +11,10 @@ spento. Questo script:
      - "sc"      → yt-dlp, l'audio migliore di SoundCloud (AAC 160 o mp3 128);
      - solo "sp" → ricerca su YouTube Music e abbinamento per artista, titolo e
        durata; l'esito va in abbinamenti.json (correggibile a mano);
-  3. se il telefono è collegato (adb), copia i file nuovi in Download/Jukebox/.
-Poi, nel Jukebox: Altro → Musica sul telefono → Aggiungi file dal telefono.
+  3. se il telefono è collegato (adb), copia i file nuovi in Music/Jukebox/.
+Il Jukebox suona i file direttamente da quella cartella (dalla versione 20): la sceglie una volta
+in Altro → Musica sul telefono e la rilegge da solo all'avvio. Con due telefoni collegati si
+sceglie quello della musica con la variabile ANDROID_SERIAL.
 
 Uso:
   python strumenti/prepara.py                  # le playlist segnate "sul telefono"
@@ -22,7 +24,7 @@ Uso:
   python strumenti/prepara.py --solo-pc        # scarica ma non copia sul telefono
   python strumenti/prepara.py --solo-invio     # copia sul telefono i file già pronti, senza scaricare
   python strumenti/prepara.py --reinvia        # ricopia sul telefono anche i già inviati
-  python strumenti/prepara.py --pulisci        # svuota Download/Jukebox sul telefono
+  python strumenti/prepara.py --pulisci        # toglie la vecchia cartella Download/Jukebox dal telefono
   python strumenti/prepara.py --archivio --minuti 30   # un giro dell'archivio sul PC
   python strumenti/prepara.py --archivio --prova       # a che punto è l'archivio
   python strumenti/prepara.py --metadati               # riscrive i metadati cambiati (dopo correzioni ai titoli)
@@ -85,7 +87,8 @@ GIRI = AUDIO / "giri.json"  # storico dei giri (per il riepilogo e per il limite
 BLOCCO = AUDIO / ".giro-in-corso"  # pid del giro attivo
 INVIATI = AUDIO / "inviati.json"  # id → data di scaricamento della copia mandata al telefono
 PER_NOME = MUSICA / "audio-per-nome"
-CARTELLA_TELEFONO = "/sdcard/Download/Jukebox"
+CARTELLA_TELEFONO = "/sdcard/Music/Jukebox"  # il Jukebox suona da qui, senza importare
+VECCHIA_CARTELLA = "/sdcard/Download/Jukebox"  # fino alla versione 19: i file da importare
 ESTENSIONI_AUDIO = {".m4a", ".mp3", ".opus", ".webm", ".ogg", ".aac", ".flac", ".wav"}
 
 
@@ -200,7 +203,13 @@ def trova_adb() -> str | None:
 
 def telefono_collegato(adb: str) -> bool:
     out = subprocess.run([adb, "devices"], capture_output=True, text=True).stdout
-    return any(r.strip().endswith("\tdevice") for r in out.splitlines()[1:])
+    pronti = [r.split("\t")[0] for r in out.splitlines()[1:] if r.strip().endswith("\tdevice")]
+    if len(pronti) > 1 and not os.environ.get("ANDROID_SERIAL"):
+        # adb non saprebbe a quale mandare i file: lo si sceglie col seriale.
+        print(f"Ci sono {len(pronti)} telefoni collegati ({', '.join(pronti)}): indica quello della musica")
+        print("con la variabile ANDROID_SERIAL=<seriale>, oppure scollega l'altro.")
+        return False
+    return bool(pronti)
 
 
 def descr(b: dict) -> str:
@@ -521,7 +530,9 @@ def main() -> int:
     ap.add_argument("--solo-pc", action="store_true", help="non copia sul telefono")
     ap.add_argument("--solo-invio", action="store_true", help="copia sul telefono i file già pronti, senza scaricare")
     ap.add_argument("--reinvia", action="store_true", help="ricopia sul telefono anche i file già inviati")
-    ap.add_argument("--pulisci", action="store_true", help="svuota Download/Jukebox sul telefono e basta")
+    ap.add_argument(
+        "--pulisci", action="store_true", help="toglie dal telefono la vecchia cartella Download/Jukebox e basta"
+    )
     ap.add_argument("--archivio", action="store_true", help="tutti i brani scelti del catalogo, solo sul PC")
     ap.add_argument(
         "--tutti",
@@ -548,8 +559,8 @@ def main() -> int:
         if not adb or not telefono_collegato(adb):
             print("Telefono non collegato (serve il cavo col debug USB).")
             return 1
-        subprocess.run([adb, "shell", "rm", "-rf", CARTELLA_TELEFONO], check=True)
-        print(f"Svuotata {CARTELLA_TELEFONO} sul telefono.")
+        subprocess.run([adb, "shell", "rm", "-rf", VECCHIA_CARTELLA], check=True)
+        print(f"Tolta {VECCHIA_CARTELLA} dal telefono (la musica in {CARTELLA_TELEFONO} resta).")
         return 0
 
     if not a.prova:
@@ -779,10 +790,8 @@ def lavora(a, adb) -> int:
         capture_output=True,
     )
     mb = sum(f.stat().st_size for f in da_inviare) / 1048576
-    print(f"\nFatto: {len(da_inviare)} file ({mb:.0f} MB) in Download/Jukebox.")
-    print(
-        "Nel Jukebox: Altro → Musica sul telefono → Aggiungi file dal telefono → apri Download/Jukebox → Seleziona tutto."
-    )
+    print(f"\nFatto: {len(da_inviare)} file ({mb:.0f} MB) in Music/Jukebox.")
+    print("Il Jukebox li trova da solo al prossimo avvio (o Altro → Musica sul telefono → Rileggi la cartella).")
     return 0
 
 

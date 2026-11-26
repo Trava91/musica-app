@@ -1,12 +1,11 @@
 // vista-impostazioni.js — la scheda Altro (Impostazioni): dati e loro controllo, musica sul
-// telefono (importa, togli), riproduzione (Solo Jukebox, NewPipe, ordine dei motori), account.
+// telefono (la cartella della musica), riproduzione (Solo Jukebox, NewPipe, ordine dei motori), account.
 
 import {
   configPronta,
   leggiConfig,
   rimuoviToken,
   RIGHE_MAX_AVVISI,
-  DURATA_AVVISO_LUNGO_MS,
   salvaConfig,
   salvaPreferenzaMotori,
   salvaPreferenzaNewPipe,
@@ -17,9 +16,8 @@ import * as dati from "../dati/catalogo.js";
 import * as file from "../dati/file-audio.js";
 import * as playlist from "../dati/playlist.js";
 import { registra } from "../nucleo/diagnostica.js";
-import { eSpazioFinito } from "../nucleo/errori.js";
 import { $, attesa, esc, mostraAvviso, NOMI_MOTORE } from "./base.js";
-import { chiediConferma, mostraRiepilogo } from "./dialoghi.js";
+import { chiediConferma } from "./dialoghi.js";
 import { mostraOnboarding } from "./vista-avvio.js";
 import { collegaDiagnostica, disegnaDiagnostica } from "./vista-diagnostica.js";
 
@@ -30,8 +28,6 @@ const NOMI_SPOTIFY = {
   "da-ricollegare": "Spotify: da ricollegare.",
   "non-configurato": "Spotify: non configurato (arriva con una prossima versione).",
 };
-const MB = 1048576;
-const GB = 1073741824;
 
 export function collegaImpostazioni(app) {
   // La scheda ha dati che arrivano da promesse (la cache, non solo il catalogo in memoria):
@@ -66,31 +62,14 @@ export function collegaImpostazioni(app) {
     mostraAvviso("Cache svuotata.", "ok");
   });
 
-  $("#imp-file-aggiungi").addEventListener("click", () => $("#imp-file-input").click());
-  $("#imp-file-input").addEventListener("change", (e) => importaFile(app, e.target));
-  $("#imp-file-svuota").addEventListener("click", async () => {
-    const conferma = await chiediConferma({
-      titolo: "Togliere tutta la musica?",
-      testo: "Verranno tolti dal telefono tutti i brani del Jukebox. Per riaverli andranno reimportati.",
-      conferma: "Togli tutto",
-      pericolo: true,
-    });
-    if (!conferma) return;
-    app.sessione.ferma();
-    await file.svuota();
-    app.stato.cambiaCtx({ fileIds: file.ids() });
-    disegnaFileInfo(app);
-    mostraAvviso("Musica tolta dal telefono.", "ok");
-  });
+  $("#imp-cartella-scegli").addEventListener("click", () => leggiCartella(app, { nuova: true }));
+  $("#imp-cartella-rileggi").addEventListener("click", () => leggiCartella(app, { nuova: false }));
 
   $("#imp-newpipe").addEventListener("change", (e) => {
     app.stato.cambiaCtx({ usaNewPipe: e.target.checked });
     salvaPreferenzaNewPipe(e.target.checked);
   });
-  $("#imp-solo-jukebox").addEventListener("change", (e) => {
-    app.stato.cambiaCtx({ soloJukebox: e.target.checked });
-    salvaPreferenzaSoloJukebox(e.target.checked);
-  });
+  $("#imp-solo-jukebox").addEventListener("change", (e) => cambiaSoloJukebox(app, e.target.checked));
   $("#imp-ordine-motori").addEventListener("click", (e) => {
     const btn = e.target.closest?.("button[data-dir]");
     if (!btn) return;
@@ -122,6 +101,22 @@ export function collegaImpostazioni(app) {
     rimuoviToken();
     mostraOnboarding();
   });
+}
+
+/**
+ * Accende o spegne «Solo Jukebox» (da Altro o dal tasto a vista) e lo ricorda. Le schermate che lo
+ * mostrano ascoltano ctx e si aggiornano da sole; l'interruttore di Altro si allinea qui.
+ */
+export function cambiaSoloJukebox(app, acceso) {
+  app.stato.cambiaCtx({ soloJukebox: acceso });
+  salvaPreferenzaSoloJukebox(acceso);
+  $("#imp-solo-jukebox").checked = acceso;
+  mostraAvviso(
+    acceso
+      ? "Solo Jukebox acceso: suonano solo i brani sul telefono."
+      : "Solo Jukebox spento: i brani senza file si aprono nelle app.",
+    "ok",
+  );
 }
 
 /** Rilegge la cache e ridisegna la scheda. */
@@ -207,70 +202,56 @@ function disegnaOrdineMotori(app) {
 }
 
 // ------------------------------------------------------------ musica sul telefono ----
-async function importaFile(app, input) {
-  const files = [...(input.files || [])];
-  input.value = "";
-  if (!files.length) return;
-  const stato = $("#imp-file-avanzamento");
-  const idValidi = new Set(app.stato.leggi().catalogo.brani.map((b) => b.id));
+// La cartella della musica (vedi dati/file-audio.js): scelta una volta, poi riletta quando serve.
+// Va chiamata da un tocco: il selettore e il «Consenti» di Chrome lo richiedono.
+async function leggiCartella(app, { nuova }) {
+  const { catalogo } = app.stato.leggi();
+  const dati = { idValidi: new Set(catalogo.brani.map((b) => b.id)), rinominati: catalogo.rinominati };
+  $("#imp-file-info").textContent = "Leggo la cartella…";
   try {
-    const esito = await file.importa(files, idValidi, (fatti, tot) => {
-      stato.textContent = `Copio nel Jukebox: ${fatti} di ${tot}…`;
-    });
-    stato.textContent = "";
-    const aggiunti = `${esito.aggiunti} brani aggiunti${esito.gia ? `, ${esito.gia} c'erano già` : ""}.`;
-    if (!esito.sconosciuti.length && !esito.falliti.length && !esito.spazioFinito) {
-      mostraAvviso(`${aggiunti} Ora puoi cancellare la cartella Download/Jukebox.`, "ok", {
-        duration: DURATA_AVVISO_LUNGO_MS,
-      });
-    } else {
-      // Qualcosa non è andato: un riepilogo con i nomi, da leggere con calma.
-      await mostraRiepilogo({
-        titolo: esito.spazioFinito ? "Spazio finito" : "Importazione finita",
-        righe: [
-          aggiunti,
-          esito.spazioFinito
-            ? `Lo spazio del telefono è finito: ${esito.nonCopiati} file non sono stati copiati. Libera spazio e riprova.`
-            : "",
-          esito.sconosciuti.length
-            ? "Alcuni file non sono brani del catalogo: il nome deve cominciare con l'id del brano (12 cifre), come li prepara il PC."
-            : "",
-          esito.falliti.length ? "Alcuni file non si sono riusciti a copiare." : "",
-        ].filter(Boolean),
-        elencoTitolo: "File da controllare",
-        elenco: [
-          ...esito.sconosciuti.map((n) => `${n}: non riconosciuto`),
-          ...esito.falliti.map((n) => `${n}: copia non riuscita`),
-        ],
-      });
-    }
+    const esito = nuova ? await file.scegli(dati) : await file.leggi(dati, { chiedi: true });
+    app.stato.cambiaCtx({ fileIds: file.ids() });
+    if (!esito.letta) mostraAvviso("Il Jukebox non ha il permesso di leggere la cartella: sceglila di nuovo.", "err");
+    else
+      mostraAvviso(
+        `${esito.brani.toLocaleString("it-IT")} brani nella cartella.${esito.sconosciuti ? ` ${esito.sconosciuti} file non sono brani del catalogo: li salto.` : ""}`,
+        "ok",
+      );
   } catch (err) {
-    registra("file", err);
-    mostraAvviso(
-      eSpazioFinito(err)
-        ? "Spazio finito sul telefono: libera spazio e riprova."
-        : err?.message || "Importazione non riuscita.",
-      "err",
-      { duration: DURATA_AVVISO_LUNGO_MS },
-    );
+    // AbortError: il selettore è stato chiuso senza scegliere. Non è un errore.
+    if (err?.name !== "AbortError") {
+      registra("file", err);
+      mostraAvviso(err?.message || "Non riesco a leggere la cartella.", "err");
+    }
   }
-  stato.textContent = "";
-  app.stato.cambiaCtx({ fileIds: file.ids() });
-  disegnaFileInfo(app);
+  await disegnaFileInfo(app);
 }
 
 async function disegnaFileInfo(app) {
   const n = app.stato.leggi().ctx.fileIds.size;
-  const mb = (file.byte() / MB).toFixed(0);
-  let libero = "";
-  try {
-    const st = await navigator.storage?.estimate?.();
-    if (st?.quota) libero = ` · spazio ancora disponibile: ${((st.quota - st.usage) / GB).toFixed(1)} GB`;
-  } catch {
-    /* stima non disponibile */
+  const brani = `${n.toLocaleString("it-IT")} brani`;
+  const scegli = $("#imp-cartella-scegli");
+  const rileggi = $("#imp-cartella-rileggi");
+  if (!file.supportata()) {
+    $("#imp-file-info").textContent = "Questo browser non sa leggere una cartella del telefono: aggiorna Chrome.";
+    scegli.disabled = true;
+    rileggi.hidden = true;
+    return;
   }
-  $("#imp-file-info").textContent = n
-    ? `${n.toLocaleString("it-IT")} brani sul telefono (${mb} MB)${libero}`
-    : `Nessun brano sul telefono${libero}. Tocca «Aggiungi file dal telefono» per importare quelli che ha preparato il PC.`;
-  $("#imp-file-svuota").hidden = !n;
+  let info = null;
+  try {
+    info = await file.infoCartella();
+  } catch (err) {
+    registra("file", err);
+  }
+  scegli.textContent = info ? "Cambia cartella" : "Scegli la cartella";
+  rileggi.hidden = !info;
+  const nome = info ? `«${info.nome}»` : "";
+  $("#imp-file-info").textContent = !info
+    ? "Nessuna cartella scelta: tocca «Scegli la cartella» e apri Music/Jukebox."
+    : info.permesso === "granted"
+      ? `${brani} nella cartella ${nome}.`
+      : info.permesso === "prompt"
+        ? `${brani} nella cartella ${nome}. A ogni apertura dell'app, al primo ▶ Chrome chiede «Consenti» per leggerla (o tocca «Rileggi la cartella»).`
+        : `Il permesso per la cartella ${nome} è stato negato: tocca «Cambia cartella» e sceglila di nuovo.`;
 }

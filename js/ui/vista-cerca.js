@@ -16,6 +16,7 @@ import { creaScala } from "./hifi/scala.js";
 import { aggiungiLista, mostraLista } from "./riga-brano.js";
 import { collegaSuggerimenti, disegnaEtichette, disegnaSuggerimenti } from "./suggerimenti.js";
 import { vaiAgliArtisti } from "./vista-artisti.js";
+import { cambiaSoloJukebox } from "./vista-impostazioni.js";
 
 const NOMI_ORDINE = { artista: "artista", recenti: "recenti", bpm: "BPM" };
 const GIRO_ORDINE = [undefined, "artista", "recenti", "bpm"];
@@ -43,6 +44,7 @@ export function collegaCerca(app) {
   $("#cerca-altri").addEventListener("click", () => mostraAltri(app));
   $("#cerca-filtri-btn").addEventListener("click", () => apriFiltri(app));
   $("#rapido-artisti").addEventListener("click", () => vaiAgliArtisti(app));
+  $("#rapido-solo").addEventListener("click", () => cambiaSoloJukebox(app, !app.stato.leggi().ctx.soloJukebox));
   collegaSuggerimenti(app);
   $("#rapido-ordine").addEventListener("click", () => {
     const { ordine } = app.stato.leggi();
@@ -187,6 +189,9 @@ export function disegnaCerca(app) {
 export function aggiornaPillMotore(app) {
   const p = $("#stato-motore");
   if (!p) return;
+  const solo = Boolean(app.stato.leggi().ctx.soloJukebox);
+  $("#rapido-solo").setAttribute("aria-pressed", String(solo));
+  $("#rapido-solo .hf-led").classList.toggle("hf-acceso", solo);
   if (!app.android) {
     p.textContent = "Anteprima PC · i brani si aprono sul web";
     return;

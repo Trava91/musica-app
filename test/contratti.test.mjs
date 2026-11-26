@@ -53,11 +53,13 @@ const CHIAVI_LOCALSTORAGE = [
   "jukebox.motori",
   "jukebox.usaNewPipe",
   "jukebox.soloJukebox",
-  "jukebox.file.indice",
   "jukebox.playlist.cache",
   "jukebox.playlist.sha",
   // Aggiunta col restauro (Fase 8): la posizione della manopola del volume. Le chiavi di prima non cambiano.
   "jukebox.volume",
+  // Versione 20 (26/11/2026): la musica si legge da una cartella del telefono e non si importa più in
+  // Cache Storage. L'indice cambia forma (id → nome del file), quindi cambia nome: era jukebox.file.indice.
+  "jukebox.cartella.indice",
 ];
 
 test("localStorage: le chiavi sono esattamente quelle di sempre", () => {
@@ -80,9 +82,7 @@ test("localStorage: nessun clear() (l'origine è condivisa con l'app burocrazia)
 
 // ============================================================== Cache Storage ====
 
-test("Cache Storage: archivio audio e copia del catalogo con gli stessi nomi e chiavi", () => {
-  assert.ok(testoCodice.includes('"jukebox-audio"'), 'cache audio: nome "jukebox-audio"');
-  assert.ok(testoCodice.includes("audio/${id}"), "cache audio: chiave audio/<id>");
+test("Cache Storage: copia del catalogo con lo stesso nome e la stessa chiave", () => {
   assert.ok(testoCodice.includes('"jukebox-dati"'), 'cache dati: nome "jukebox-dati"');
   assert.ok(testoCodice.includes('"cache-dati/catalogo.json"'), "cache dati: chiave cache-dati/catalogo.json");
 });
@@ -104,7 +104,6 @@ test("sw.js: il numero in jukebox-vN è lo stesso di VERSIONE in config.js (quel
 test("sw.js: la pulizia cancella solo i nomi che iniziano per jukebox-v", () => {
   assert.ok(sw.includes('k.startsWith("jukebox-v")'));
   // ...e le altre cache non devono iniziare così, o la pulizia si porterebbe via anche loro.
-  assert.ok(!"jukebox-audio".startsWith("jukebox-v"));
   assert.ok(!"jukebox-dati".startsWith("jukebox-v"));
 });
 
