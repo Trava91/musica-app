@@ -205,7 +205,10 @@ Android non dice al Jukebox quando un brano è finito.
    ```
    Procura l'audio in `05-hobby/musica/audio/` (fuori dai repo, riusato
    le volte dopo) e, se il telefono è collegato col debug USB, lo copia in
-   `Music/Jukebox/` (con due telefoni collegati: `ANDROID_SERIAL=<seriale>`). I brani solo-Spotify li cerca su YouTube Music e li
+   `Music/Jukebox/`, in 256 sottocartelle dalle prime due cifre dell'id (`0a/0a1b2c3d4e5f.webm`),
+   e aggiorna `Music/Jukebox/indice.json`, l'elenco dei file che il Jukebox legge al posto di
+   scorrere la cartella: con 6.300 file in una cartella sola Android impiegava 12 secondi a
+   trovarne uno. Con due telefoni collegati: `ANDROID_SERIAL=<seriale>`. I brani solo-Spotify li cerca su YouTube Music e li
    abbina per artista, titolo e durata (`abbinamenti.json`: un abbinamento
    sbagliato si corregge lì, cambiando `videoId`, e cancellando il file in
    `audio/`).

@@ -130,6 +130,13 @@ piano (aggancio a `aggiorna.py`), e solo a revisione chiusa.
   chiede «Consenti», poi la cartella si rilegge da sola. Tolti import, «Togli tutta la musica» e
   «Libera spazio» (lo spazio lo gestisce il PC). **Solo Jukebox a vista**: tasto in Cerca e spia
   premibile in Suona (scelta di Nicolò, tutti e due).
+- **Versione 21 (26/11/2026): cambio brano veloce.** Con 6.300 file in una cartella sola Android
+  impiegava **12 s** a trovarne uno per nome (misurato sul Motorola): il Jukebox era lentissimo a
+  cambiare brano. Ora `prepara.py` mette i file in 256 sottocartelle dalle prime due cifre dell'id
+  (`Music/Jukebox/0a/…`, ~25 l'una) e scrive `indice.json` (l'elenco dei file, così l'app non
+  scorre niente): file trovato in 0,2–0,45 s, sottocartella ~1 s la prima volta poi ricordata.
+  In più, appena parte un brano l'app apre già il file del prossimo e tiene aperti gli ultimi 6
+  (⏭ e ⏮ immediati).
 - **M1 (28/09/2026):** ricerca e filtri, playlist coi filtri e a mano, motori,
   link verso NewPipe/Spotify, coda, 5 schede.
 - **Estetica (01–02/10/2026):** jukebox anni '50 in blu notte con neon, dal

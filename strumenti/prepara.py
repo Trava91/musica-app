@@ -70,6 +70,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 from datetime import date
@@ -199,6 +200,44 @@ def trova_adb() -> str | None:
     base = os.environ.get("LOCALAPPDATA", "")
     trovati = glob.glob(os.path.join(base, "Microsoft", "WinGet", "Packages", "Genymobile.scrcpy*", "*", "adb.exe"))
     return trovati[0] if trovati else None
+
+
+def sottocartella(nome: str) -> str:
+    """La sottocartella del telefono di un file: le prime due cifre dell'id (256 cartelle da ~25 brani).
+    Con 6.300 file in una cartella sola Android impiegava 12 secondi a trovarne uno (Motorola g57,
+    26/11/2026): il Jukebox ci metteva tanto a passare da un brano all'altro."""
+    return nome[:2].lower()
+
+
+def riordina_telefono(adb: str) -> None:
+    """Sposta nelle sottocartelle i file rimasti nella radice di Music/Jukebox (le copie fatte prima
+    delle sottocartelle). Non cancella nulla; se sono già a posto non fa niente."""
+    prefissi = [f"{n:02x}" for n in range(256)]
+    for k in range(0, 256, 64):
+        comandi = [f"cd {CARTELLA_TELEFONO} || exit 1"]
+        for p in prefissi[k : k + 64]:
+            comandi.append(f'set -- {p}*.*; if [ -f "$1" ]; then mkdir -p {p} && mv {p}*.* {p}/; fi')
+        subprocess.run([adb, "shell", "; ".join(comandi)], check=True, capture_output=True)
+
+
+def scrivi_indice_telefono(adb: str) -> int:
+    """Scrive Music/Jukebox/indice.json: l'elenco dei file come sono davvero sul telefono
+    ("0a/0a1b2c3d4e5f.webm"). Il Jukebox legge questo invece di scorrere 6.000 file. Restituisce quanti."""
+    out = subprocess.run(
+        [adb, "shell", f"cd {CARTELLA_TELEFONO} && find . -mindepth 2 -maxdepth 2 -type f"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    righe = (r.strip() for r in out.splitlines())
+    file = sorted(r[2:] for r in righe if r.startswith("./") and Path(r).suffix.lower() in ESTENSIONI_AUDIO)
+    with tempfile.TemporaryDirectory() as cartella:
+        indice = Path(cartella) / "indice.json"
+        contenuto = {"versione": 1, "scritto": date.today().isoformat(), "file": file}
+        indice.write_text(json.dumps(contenuto, ensure_ascii=False), encoding="utf-8")
+        subprocess.run([adb, "push", str(indice), f"{CARTELLA_TELEFONO}/indice.json"], check=True, capture_output=True)
+    return len(file)
 
 
 def telefono_collegato(adb: str) -> bool:
@@ -762,17 +801,28 @@ def lavora(a, adb) -> int:
     da_inviare = [
         f for i in ids if (f := file_audio(i)) and (a.reinvia or inviati.get(i) != registro.get(i, {}).get("scaricato"))
     ]
-    if not da_inviare:
-        print("\nSul telefono non c'è niente di nuovo da copiare.")
-        return 0
     subprocess.run([adb, "shell", "mkdir", "-p", CARTELLA_TELEFONO], check=True)
-    for k in range(0, len(da_inviare), 40):
-        blocco = da_inviare[k : k + 40]
-        subprocess.run([adb, "push", *map(str, blocco), CARTELLA_TELEFONO], check=True, capture_output=True)
-        for f in blocco:
-            inviati[f.stem] = registro.get(f.stem, {}).get("scaricato", "")
-        scrivi_json(INVIATI, inviati)
-        print(f"Copiati sul telefono: {min(k + 40, len(da_inviare))} di {len(da_inviare)}")
+    riordina_telefono(adb)
+    gruppi: dict[str, list[Path]] = {}
+    for f in da_inviare:
+        gruppi.setdefault(sottocartella(f.name), []).append(f)
+    fatti = 0
+    for sotto, file in sorted(gruppi.items()):
+        destinazione = f"{CARTELLA_TELEFONO}/{sotto}/"
+        subprocess.run([adb, "shell", "mkdir", "-p", destinazione], check=True)
+        for k in range(0, len(file), 40):
+            blocco = file[k : k + 40]
+            subprocess.run([adb, "push", *map(str, blocco), destinazione], check=True, capture_output=True)
+            for f in blocco:
+                inviati[f.stem] = registro.get(f.stem, {}).get("scaricato", "")
+            scrivi_json(INVIATI, inviati)
+            if (fatti + len(blocco)) // 500 > fatti // 500 or fatti + len(blocco) == len(da_inviare):
+                print(f"Copiati sul telefono: {fatti + len(blocco)} di {len(da_inviare)}")
+            fatti += len(blocco)
+    nell_elenco = scrivi_indice_telefono(adb)
+    if not da_inviare:
+        print(f"\nSul telefono non c'è niente di nuovo da copiare (elenco del telefono: {nell_elenco} brani).")
+        return 0
     # Fa comparire subito i file nel selettore di Android.
     subprocess.run(
         [
@@ -790,7 +840,7 @@ def lavora(a, adb) -> int:
         capture_output=True,
     )
     mb = sum(f.stat().st_size for f in da_inviare) / 1048576
-    print(f"\nFatto: {len(da_inviare)} file ({mb:.0f} MB) in Music/Jukebox.")
+    print(f"\nFatto: {len(da_inviare)} file ({mb:.0f} MB) in Music/Jukebox (elenco del telefono: {nell_elenco} brani).")
     print("Il Jukebox li trova da solo al prossimo avvio (o Altro → Musica sul telefono → Rileggi la cartella).")
     return 0
 

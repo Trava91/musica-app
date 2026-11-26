@@ -46,6 +46,7 @@ import { limitaVolume, VOLUME_DEFAULT } from "./volume.js";
  * @property {() => void} riprendi
  * @property {(secondi: number) => void} cerca
  * @property {() => void} ferma
+ * @property {(brano: Brano) => void} [prepara]  apre in anticipo il file del prossimo brano
  * @property {((brano: Brano | null) => void) | null} [onFine]      il brano è finito
  * @property {(() => void) | null} [onStato]                        stato o posizione cambiati
  * @property {((comando: string) => void) | null} [onComando]      "avanti" | "indietro" dalla schermata di blocco
@@ -453,6 +454,9 @@ export class Sessione {
     try {
       await this.lettore.suona(b, { album: this.sorgente?.nome || "Jukebox", icona: this.icona });
       this.erroriDiFila = 0;
+      // Il prossimo si prepara subito: a fine brano (o con ⏭) parte senza aspettare il telefono.
+      const prossimo = this.coda?.prossimoRiproducibile((x) => this.puoSuonare(x));
+      if (prossimo) this.lettore.prepara?.(prossimo);
     } catch (err) {
       if (err?.name === "NotAllowedError") {
         this.avvisa("Premi ▶ per far partire la musica."); // il browser vuole un tocco prima dell'audio

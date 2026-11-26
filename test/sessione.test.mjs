@@ -22,6 +22,8 @@ class LettoreFinto {
     this.negato = negato; // il browser vuole un tocco prima di far partire l'audio
     /** @type {string[]} */
     this.suonati = [];
+    /** @type {string[]} */
+    this.preparati = []; // brani il cui file è stato aperto in anticipo
     /** @type {any} */
     this.ultimaInfo = null;
     /** @type {((brano: any) => void) | null} */
@@ -46,6 +48,9 @@ class LettoreFinto {
       throw errore;
     }
     this.imposta("suona");
+  }
+  prepara(brano) {
+    this.preparati.push(brano.id);
   }
   imposta(stato) {
     this.stato = stato;
@@ -126,6 +131,17 @@ describe("suonare da una lista", () => {
     lettore.finisci();
     await s.partenza;
     assert.equal(lettore.brano.id, "d");
+  });
+
+  test("appena parte un brano si prepara il file del prossimo (saltando quelli senza file)", async () => {
+    const { s, lettore } = prepara({ file: ["a", "c", "d"] });
+    s.suonaLista(LISTA, trova("a"), "Ricerca");
+    await s.partenza;
+    assert.deepEqual(lettore.preparati, ["c"]);
+    lettore.finisci();
+    await s.partenza;
+    assert.equal(lettore.brano.id, "c");
+    assert.deepEqual(lettore.preparati, ["c", "d"]);
   });
 
   test("una coda nuova avvisa chi disegna con {tipo: 'coda', nuova: true}", () => {

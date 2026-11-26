@@ -146,6 +146,11 @@ export class Lettore {
     }
   }
 
+  /** Apre in anticipo il file di un brano (il prossimo della coda), così a fine brano parte subito. */
+  prepara(brano) {
+    file.prepara(brano.id).catch((err) => registra("file", err));
+  }
+
   pausa() {
     this.audio.pause();
   }

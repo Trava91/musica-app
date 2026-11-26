@@ -11,7 +11,7 @@ for _s in (sys.stdout, sys.stderr):
     _s.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from prepara import generi_solo_pc, query, scegli, titolo_base, tutti_per_telefono  # noqa: E402
+from prepara import generi_solo_pc, query, scegli, sottocartella, titolo_base, tutti_per_telefono  # noqa: E402
 
 esiti = []
 
@@ -149,6 +149,8 @@ eq(
     sorted(tutti_per_telefono(brani_finti, macro_finto, [], solo_pc={"Hip hop USA"})),
     ["t1", "t2", "t4", "t5"],
 )
+eq("sottocartella: le prime due cifre dell'id, minuscole", sottocartella("0A1b2c3d4e5f.webm"), "0a")
+eq("sottocartella: anche le copie doppie di Android", sottocartella("ff00aa11bb22 (1).m4a"), "ff")
 
 print(f"\n{sum(esiti)} PASS, {len(esiti) - sum(esiti)} FAIL")
 sys.exit(0 if all(esiti) else 1)

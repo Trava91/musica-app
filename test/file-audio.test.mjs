@@ -3,7 +3,17 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ids, idDaNome, infoCartella, leggi, quandoConsentito, riallinea, scegli, url } from "../js/dati/file-audio.js";
+import {
+  ids,
+  idDaNome,
+  infoCartella,
+  leggi,
+  prepara,
+  quandoConsentito,
+  riallinea,
+  scegli,
+  url,
+} from "../js/dati/file-audio.js";
 
 test("idDaNome: nome preparato dal PC", () => {
   assert.equal(idDaNome("c9412dc07ba6.m4a"), "c9412dc07ba6");
@@ -63,14 +73,19 @@ globalThis.indexedDB = /** @type {any} */ ({
 });
 
 /**
- * Una cartella finta come quella che dà showDirectoryPicker. voci: nomi dei file (una voce che
- * finisce con "/" è una sottocartella). permesso: quello di partenza; richiesta: cosa fa
+ * Una cartella finta come quella che dà showDirectoryPicker. voci: percorsi dei file ("nome.webm",
+ * "aa/nome.webm"; "sotto/" è una sottocartella vuota). permesso: quello di partenza; richiesta: cosa fa
  * requestPermission ("granted", "denied" o "senza-tocco", che la fa fallire come senza un tocco).
+ * contenuti: il testo di certi file (per indice.json). stato.scorse conta le sottocartelle scorse
+ * per intero, stato.ricerche le ricerche per nome (le operazioni lente sul telefono).
  */
-function cartella(voci, { permesso = "granted", richiesta = "granted" } = {}) {
-  const stato = { permesso };
-  return {
-    name: "Jukebox",
+function cartella(voci, { permesso = "granted", richiesta = "granted", contenuti = {} } = {}) {
+  const stato = { permesso, scorse: 0, ricerche: 0 };
+  const nonCe = () => Object.assign(new Error("non c'è"), { name: "NotFoundError" });
+  const file = (percorso) => ({ kind: "file", getFile: async () => new Blob([contenuti[percorso] ?? "audio finto"]) });
+  const vista = (prefisso) => ({
+    kind: "directory",
+    name: prefisso ? prefisso.slice(0, -1) : "Jukebox",
     queryPermission: async () => stato.permesso,
     requestPermission: async () => {
       if (richiesta === "senza-tocco")
@@ -79,16 +94,35 @@ function cartella(voci, { permesso = "granted", richiesta = "granted" } = {}) {
       return richiesta;
     },
     async *entries() {
-      for (const v of voci) yield [v.replace(/\/$/, ""), { kind: v.endsWith("/") ? "directory" : "file" }];
+      if (prefisso) stato.scorse++;
+      const visti = new Set();
+      for (const v of voci) {
+        if (!v.startsWith(prefisso)) continue;
+        const resto = v.slice(prefisso.length);
+        const i = resto.indexOf("/");
+        const nome = i < 0 ? resto : resto.slice(0, i);
+        if (!nome || visti.has(nome)) continue;
+        visti.add(nome);
+        yield [nome, i < 0 ? file(prefisso + nome) : vista(`${prefisso}${nome}/`)];
+      }
+    },
+    getDirectoryHandle: async (nome) => {
+      stato.ricerche++;
+      if (!voci.some((v) => v.startsWith(`${prefisso}${nome}/`))) throw nonCe();
+      return vista(`${prefisso}${nome}/`);
     },
     getFileHandle: async (nome) => {
-      if (!voci.includes(nome)) throw Object.assign(new Error("non c'è"), { name: "NotFoundError" });
-      return { getFile: async () => new Blob(["audio finto"], { type: "audio/mpeg" }) };
+      stato.ricerche++;
+      if (!voci.includes(prefisso + nome)) throw nonCe();
+      return file(prefisso + nome);
     },
-    togli(nome) {
-      voci.splice(voci.indexOf(nome), 1);
+  });
+  return Object.assign(vista(""), {
+    stato,
+    togli(percorso) {
+      voci.splice(voci.indexOf(percorso), 1);
     },
-  };
+  });
 }
 
 /** Fa "scegliere" all'utente la cartella h e la legge col catalogo indicato. */
@@ -160,6 +194,67 @@ test("url: un file sparito dalla cartella dà null e il brano esce dall'elenco",
   h.togli(`${ID(9)}.webm`);
   assert.equal(await url(ID(9)), null);
   assert.deepEqual([...ids()], [ID(10)]);
+});
+
+// ------------------------------------------------------------- sottocartelle ----
+// Sul telefono il PC mette i file in sottocartelle dalle prime due cifre dell'id ("aa/aaa…a20.webm")
+// e scrive indice.json: cercare per nome in una cartella di 6.300 file costava 12 secondi.
+
+test("elenco del PC: legge indice.json e non scorre le sottocartelle", async () => {
+  const voci = [`aa/${ID(20)}.webm`, `aa/${ID(21)}.m4a`, "indice.json"];
+  const elenco = JSON.stringify({ versione: 1, file: [`aa/${ID(20)}.webm`, `aa/${ID(21)}.m4a`] });
+  const h = cartella(voci, { contenuti: { "indice.json": elenco } });
+  const esito = await scegliCartella(h, [ID(20), ID(21)]);
+  assert.deepEqual(esito, { letta: true, brani: 2, sconosciuti: 0 });
+  assert.equal(h.stato.scorse, 0, "con l'elenco del PC nessuna sottocartella si scorre");
+});
+
+test("senza elenco del PC: scorre le sottocartelle e prende anche i file sciolti", async () => {
+  const h = cartella([`aa/${ID(22)}.webm`, `ab/${ID(23)}.webm`, `${ID(24)}.webm`]);
+  const esito = await scegliCartella(h, [ID(22), ID(23), ID(24)]);
+  assert.equal(esito.brani, 3);
+  assert.equal(h.stato.scorse, 2);
+});
+
+test("elenco del PC illeggibile: scorre la cartella lo stesso", async () => {
+  const h = cartella([`aa/${ID(25)}.webm`, "indice.json"], { contenuti: { "indice.json": "{ rotto" } });
+  assert.equal((await scegliCartella(h, [ID(25)])).brani, 1);
+});
+
+test("url: dentro una sottocartella, già aperta dalla lettura: basta una ricerca per brano", async () => {
+  const h = cartella([`aa/${ID(26)}.webm`, `aa/${ID(27)}.webm`]);
+  await scegliCartella(h, [ID(26), ID(27)]);
+  const prima = h.stato.ricerche;
+  URL.revokeObjectURL(await url(ID(26)));
+  URL.revokeObjectURL(await url(ID(27)));
+  assert.equal(h.stato.ricerche - prima, 2, "solo il file, non la sottocartella");
+});
+
+test("prepara: il brano aperto in anticipo parte senza cercare niente sul telefono", async () => {
+  const h = cartella([`ac/${ID(30)}.webm`, `ac/${ID(31)}.webm`]);
+  await scegliCartella(h, [ID(30), ID(31)]);
+  await prepara(ID(31));
+  const prima = h.stato.ricerche;
+  URL.revokeObjectURL(await url(ID(31)));
+  assert.equal(h.stato.ricerche, prima, "il file era già pronto");
+});
+
+test("prepara: col permesso da chiedere non apre niente e non chiede niente", async () => {
+  globalThis.showDirectoryPicker = async () => cartella([`ad/${ID(32)}.webm`], { permesso: "granted" });
+  await scegli({ idValidi: new Set([ID(32)]) });
+  const h = cartella([`ad/${ID(32)}.webm`], { permesso: "prompt", richiesta: "senza-tocco" });
+  globalThis.showDirectoryPicker = async () => h;
+  await scegli({ idValidi: new Set([ID(32)]) });
+  await prepara(ID(32)); // non deve lanciare: senza un tocco il permesso non si chiede
+  assert.equal(h.stato.ricerche, 0);
+});
+
+test("url: un file sparito con tutta la sua sottocartella dà null", async () => {
+  const h = cartella([`aa/${ID(28)}.webm`, `ab/${ID(29)}.webm`]);
+  await scegliCartella(h, [ID(28), ID(29)]);
+  h.togli(`ab/${ID(29)}.webm`);
+  assert.equal(await url(ID(29)), null);
+  assert.ok(!ids().has(ID(29)));
 });
 
 test("riallinea: il brano rinominato si porta il file, quello uscito dal catalogo sparisce", async () => {
